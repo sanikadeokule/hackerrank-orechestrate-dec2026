@@ -1,4 +1,4 @@
-"""CLI: python main.py run | eval | check | stress | stress-real | stress-all.   Edit TASK_RULES + gates for the real problem."""
+"""CLI: python main.py run | eval | check | stress | stress-real | stress-all | doctor.   Edit TASK_RULES + gates for the real problem."""
 import sys
 from kit import config, runner, evaluate, guards
 from kit.llm import LLM, Usage
@@ -19,6 +19,9 @@ def main(cmd, llm=None):
         rows, issues = runner.prepare_rows(spec, runner.read_csv(spec.input_path, spec.id_column))
         for i in issues: print("INPUT ISSUE:", i)
         _, failed = runner.run_all(llm or LLM(), spec, TASK_RULES, rows)
+        if runner.last_run["stopped_by_budget"]:
+            print(f"STOPPED EARLY by the spend cap: {runner.last_run['not_processed']} rows not processed. "
+                  f"Raise ORCH_MAX_SPEND_USD and run again; finished rows are kept and will not be paid for twice.")
         print(f"done, failed={len(failed)}"); print(Usage.report())
         probs = evaluate.final_checks(spec, rows)
         print("final checks:", probs or "OK")
@@ -30,10 +33,13 @@ def main(cmd, llm=None):
         from kit import stress
         ok = stress.report(stress.run_mock(TASK_RULES))
         raise SystemExit(0 if ok else 1)
+    elif cmd == "doctor":
+        from kit import doctor
+        raise SystemExit(0 if doctor.run(llm) else 1)
     elif cmd == "stress-all":
         from kit import stress
         import os
-        print("=== PART 1: 16 offline traps (fake model, free) ===")
+        print("=== PART 1: 21 offline traps (fake model, free) ===")
         ok1 = stress.report(stress.run_mock(TASK_RULES))
         model = os.environ.get("ORCH_STRESS_MODEL", "gpt-6-luna")
         print(f"\n=== PART 2: real model ({model}), about 5 calls ===")

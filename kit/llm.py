@@ -3,8 +3,14 @@ Swap `_call_provider` to change provider. Tests use MockLLM."""
 import hashlib, json, os, time
 from . import config
 
+class BudgetExceeded(Exception):
+    """Raised before a model call that would start after the spend cap was reached."""
+
 class Usage:
     calls = 0; tin = 0; tout = 0; cache_hits = 0
+    @classmethod
+    def reset(cls):
+        cls.calls = cls.tin = cls.tout = cls.cache_hits = 0
     @classmethod
     def cost(cls):
         p = config.PRICE_PER_MTOK
@@ -55,9 +61,18 @@ class LLM:
                 if calls: msg["tool_calls"] = calls
                 out.append(msg)
             else:
+                parts = []
                 for b in c:
                     if b.get("type") == "tool_result":
                         out.append({"role": "tool", "tool_call_id": b["tool_use_id"], "content": b["content"]})
+                    elif b.get("type") == "text":
+                        parts.append({"type": "text", "text": b["text"]})
+                    elif b.get("type") == "image":
+                        src = b["source"]
+                        parts.append({"type": "image_url", "image_url": {
+                            "url": f"data:{src['media_type']};base64,{src['data']}"}})
+                if parts:
+                    out.append({"role": "user", "content": parts})
         oa_tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                      "parameters": t["input_schema"]}} for t in (tools or [])]
         return out, oa_tools
@@ -102,6 +117,9 @@ class LLM:
         if os.path.exists(path):
             Usage.cache_hits += 1
             return json.load(open(path))
+        if Usage.cost() >= config.MAX_SPEND_USD:
+            raise BudgetExceeded(f"spend cap reached: ${Usage.cost():.4f} >= ${config.MAX_SPEND_USD:.2f} "
+                                 f"(raise ORCH_MAX_SPEND_USD to continue)")
         last = None; out = None
         for attempt in range(self.max_retries):
             model = self.model if attempt < self.max_retries - 1 else self.fallback

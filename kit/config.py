@@ -17,6 +17,11 @@ class Spec:
     # columns scored in eval
     eval_columns: list = field(default_factory=lambda: ["status"])
     max_retries_validation: int = 2
+    image_column: str = ""              # CSV column with image paths (";"-separated). Empty = images off
+    image_base_dir: str = "."            # image paths must stay inside this folder
+    max_images_per_row: int = 4
+    max_image_bytes: int = 5_000_000
+    rules: list = field(default_factory=list)   # fn(output_row, input_row_or_None) -> error string or None
     max_field_chars: int = 2000          # each input field is truncated to this before reaching the model
 
 MODEL = os.environ.get("ORCH_MODEL", "claude-sonnet-5-5")
@@ -26,3 +31,5 @@ PRICE_PER_MTOK = {"in": float(os.environ.get("ORCH_PRICE_IN", 3.0)),     # $/1M 
 CACHE_DIR = ".cache"
 CHECKPOINT = ".checkpoint.jsonl"
 FAILED_LOG = "output/failed_rows.jsonl"
+
+MAX_SPEND_USD = float(os.environ.get("ORCH_MAX_SPEND_USD", 2.0))   # run stops before spending more than this

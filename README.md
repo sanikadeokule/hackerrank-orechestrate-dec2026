@@ -22,3 +22,10 @@ Print `Usage.report()` numbers into evaluation/usage_report.md. Never commit key
     python main.py stress-all    # BOTH in one go: 16 offline traps + a few real calls, one summary
     python main.py stress-real   # ~7 real calls on the cheapest model (ORCH_STRESS_MODEL, default gpt-6-luna), uses stress/my_cases.csv
 Add your own nasty rows to `stress/my_cases.csv` (id,text,expect_status). Re-run `stress` after every change to gates/prompts.
+
+## New in this version
+- `python main.py doctor`: checks key, model, one real structured call, file writing, transcript log. Run it first at 6 pm.
+- Spend cap: `ORCH_MAX_SPEND_USD` (default 2). Set `ORCH_PRICE_IN` / `ORCH_PRICE_OUT` ($ per 1M tokens) or the cap uses Claude-sized prices. The run stops BEFORE a call once the cap is reached (it can overshoot by one call); rerun to continue.
+- Images: set `image_column` (and `image_base_dir`) in `kit/config.py` Spec. Paths are ";"-separated, must stay inside the base folder, and must be real PNG/JPEG/GIF/WEBP files; otherwise that row gets the safe answer.
+- Own rules: `Spec.rules=[fn(output_row, input_row_or_None) -> error text or None]`; violations are retried then replaced by the safe answer.
+- Final checker warns when many rows share the identical justification.

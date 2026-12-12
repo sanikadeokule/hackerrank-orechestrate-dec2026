@@ -24,4 +24,11 @@ def final_checks(spec, input_rows):
     if missing: problems.append(f"missing ids: {sorted(missing)[:5]}")
     for r in rows:
         for e in guards.validate_output(spec, r): problems.append(f"{r[spec.id_column]}: {e}")
+    from collections import Counter
+    for c in spec.required_text:
+        cnt = Counter(str(r.get(c, "")).strip().lower() for r in rows)
+        if cnt:
+            text, n = cnt.most_common(1)[0]
+            if n >= 5 and n >= 0.25 * len(rows):
+                problems.append(f"{n} of {len(rows)} rows share the identical {c}: {text[:60]!r} (copy-pasted?)")
     return problems

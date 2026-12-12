@@ -42,6 +42,13 @@ def validate_output(spec, row: dict, input_row: dict | None = None) -> list:
         v = str(row.get(c, "")).strip()
         if v.lower() in GENERIC or len(v) < spec.min_justification_chars:
             errs.append(f"{c} empty/generic/too short")
+    for rule in getattr(spec, "rules", []):
+        try:
+            msg = rule(row, input_row)
+        except Exception as e:
+            msg = f"rule crashed: {e}"
+        if msg:
+            errs.append(msg)
     if input_row and spec.id_column in row and str(row[spec.id_column]) != str(input_row.get(spec.id_column)):
         errs.append("id mismatch")
     return errs

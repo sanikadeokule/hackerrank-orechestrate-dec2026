@@ -1,6 +1,9 @@
 """Per-row pipeline: flags -> pre-gate -> agent -> validate/retry -> post-gate -> checkpoint."""
 import csv, json, os
-from . import agent, guards, config
+from . import agent, guards, config, images as imgs
+from .llm import BudgetExceeded
+
+last_run = {"stopped_by_budget": False, "not_processed": 0}
 
 def read_csv(path, id_column=None):
     """utf-8-sig strips the BOM that Excel/Windows adds; column order does not matter."""
@@ -51,9 +54,14 @@ def process_row(llm, spec, task_rules, row, context_fn=None):
         return forced
     ctx = context_fn(row) if context_fn else ""
     model_row = {k: guards.clean_value(v, spec.max_field_chars) for k, v in row.items() if k is not None}
+    images = None
+    if spec.image_column and (row.get(spec.image_column) or "").strip():
+        images, problems = imgs.load_images(spec, row.get(spec.image_column))
+        if problems:
+            raise ValueError("image problem: " + "; ".join(problems))
     feedback = ""
     for attempt in range(spec.max_retries_validation + 1):
-        out = agent.run_agent(llm, spec, task_rules, model_row, flags, ctx, extra_feedback=feedback)
+        out = agent.run_agent(llm, spec, task_rules, model_row, flags, ctx, extra_feedback=feedback, images=images)
         out[spec.id_column] = row[spec.id_column]
         out = guards.run_post(row, out, flags)
         errs = guards.validate_output(spec, out, row)
@@ -67,6 +75,7 @@ def run_all(llm, spec, task_rules, rows, context_fn=None, resume=True):
     rows, _ = prepare_rows(spec, rows)
     done = load_checkpoint() if resume else {}
     results, failed = [], []
+    last_run.update(stopped_by_budget=False, not_processed=0)
     with open(config.CHECKPOINT, "a", encoding="utf-8") as ck:
         for row in rows:
             rid = row[spec.id_column]
@@ -74,6 +83,10 @@ def run_all(llm, spec, task_rules, rows, context_fn=None, resume=True):
                 results.append(done[rid]); continue
             try:
                 out = process_row(llm, spec, task_rules, row, context_fn)
+            except BudgetExceeded as e:
+                print(f"STOPPED: {e}")
+                last_run.update(stopped_by_budget=True, not_processed=len(rows) - len(results))
+                break
             except Exception as e:
                 failed.append({"id": rid, "error": str(e)})
                 out = safe_fallback(spec, row, str(e)[:80])
