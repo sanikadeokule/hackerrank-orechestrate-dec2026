@@ -29,3 +29,11 @@ try: llm.call("s",[{"role":"user","content":"unique-%f"%time.time()}],[sub])
 except RuntimeError as e: assert "not retried" in str(e)
 assert len(calls)==1, calls
 print("OPENAI ADAPTER OK")
+# a missing/unwritable cache dir must not lose a successful (paid) answer, nor trigger retries
+import tempfile
+good_calls=[]
+llm2=LLM(); llm2._call_provider=lambda *a,**k: (good_calls.append(1) or [{"type":"text","text":"ok"}])
+config.CACHE_DIR=os.path.join(tempfile.mkdtemp(),"gone","deeper"); 
+import shutil; os.makedirs(config.CACHE_DIR,exist_ok=True); shutil.rmtree(os.path.dirname(config.CACHE_DIR))
+assert llm2.call("s",[{"role":"user","content":"x"}],None)[0]["text"]=="ok" and len(good_calls)==1
+print("CACHE-SAFE OK")

@@ -102,17 +102,23 @@ class LLM:
         if os.path.exists(path):
             Usage.cache_hits += 1
             return json.load(open(path))
-        last = None
+        last = None; out = None
         for attempt in range(self.max_retries):
             model = self.model if attempt < self.max_retries - 1 else self.fallback
             try:
                 Usage.calls += 1
                 out = self._call_provider(model, system, messages, tools)
-                json.dump(out, open(path, "w"))
-                return out
+                break
             except Exception as e:  # rate limit, network, overload
                 last = e
                 if getattr(e, "status_code", None) in (400, 401, 403, 404, 422):
                     raise RuntimeError(f"permanent API error (not retried): {e}") from e
                 time.sleep(min(2 ** attempt, 30))
-        raise RuntimeError(f"LLM failed after retries: {last}")
+        if out is None:
+            raise RuntimeError(f"LLM failed after retries: {last}")
+        try:                                   # a cache problem must never lose a paid answer
+            os.makedirs(config.CACHE_DIR, exist_ok=True)
+            with open(path, "w") as f: json.dump(out, f)
+        except OSError:
+            pass
+        return out

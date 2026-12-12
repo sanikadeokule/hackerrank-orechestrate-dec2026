@@ -21,7 +21,8 @@ class Spec:
 
 MODEL = os.environ.get("ORCH_MODEL", "claude-sonnet-5-5")
 FALLBACK_MODEL = os.environ.get("ORCH_FALLBACK_MODEL", "claude-haiku-5-5")
-PRICE_PER_MTOK = {"in": 3.0, "out": 15.0}      # edit to match real pricing
+PRICE_PER_MTOK = {"in": float(os.environ.get("ORCH_PRICE_IN", 3.0)),     # $/1M tokens; set env vars to your model's real price
+                  "out": float(os.environ.get("ORCH_PRICE_OUT", 15.0))}
 CACHE_DIR = ".cache"
 CHECKPOINT = ".checkpoint.jsonl"
 FAILED_LOG = "output/failed_rows.jsonl"
