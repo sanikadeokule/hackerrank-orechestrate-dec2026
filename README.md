@@ -19,5 +19,6 @@ Print `Usage.report()` numbers into evaluation/usage_report.md. Never commit key
 
 ## Trust check (run this before you believe the kit)
     python main.py stress        # free: hostile data + a misbehaving mock model, plain PASS/FAIL per trap
-    python main.py stress-real   # ~12 real calls on the cheapest model (ORCH_STRESS_MODEL, default gpt-6-luna), uses stress/my_cases.csv
+    python main.py stress-all    # BOTH in one go: 16 offline traps + a few real calls, one summary
+    python main.py stress-real   # ~7 real calls on the cheapest model (ORCH_STRESS_MODEL, default gpt-6-luna), uses stress/my_cases.csv
 Add your own nasty rows to `stress/my_cases.csv` (id,text,expect_status). Re-run `stress` after every change to gates/prompts.

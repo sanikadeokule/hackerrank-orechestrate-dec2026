@@ -1,4 +1,4 @@
-"""CLI: python main.py run | eval | check | stress | stress-real.   Edit TASK_RULES + gates for the real problem."""
+"""CLI: python main.py run | eval | check | stress | stress-real | stress-all.   Edit TASK_RULES + gates for the real problem."""
 import sys
 from kit import config, runner, evaluate, guards
 from kit.llm import LLM, Usage
@@ -30,12 +30,22 @@ def main(cmd, llm=None):
         from kit import stress
         ok = stress.report(stress.run_mock(TASK_RULES))
         raise SystemExit(0 if ok else 1)
+    elif cmd == "stress-all":
+        from kit import stress
+        import os
+        print("=== PART 1: 16 offline traps (fake model, free) ===")
+        ok1 = stress.report(stress.run_mock(TASK_RULES))
+        model = os.environ.get("ORCH_STRESS_MODEL", "gpt-6-luna")
+        print(f"\n=== PART 2: real model ({model}), about 5 calls ===")
+        ok2 = stress.run_real(llm or LLM(model=model, fallback=model), spec)
+        print(Usage.report()); print("\nOVERALL:", "ALL GOOD" if ok1 and ok2 else "SOMETHING FAILED, read the FAIL lines above")
+        raise SystemExit(0 if ok1 and ok2 else 1)
     elif cmd == "stress-real":
         from kit import stress
         import os
         model = os.environ.get("ORCH_STRESS_MODEL", "gpt-6-luna")      # cheapest model; costs well under a cent or two
         print(f"Real-model stress run on {model} (a handful of calls)...")
-        ok = stress.run_real(llm or LLM(model=model, fallback=model), spec, TASK_RULES)
+        ok = stress.run_real(llm or LLM(model=model, fallback=model), spec)
         print(Usage.report()); raise SystemExit(0 if ok else 1)
     elif cmd == "check":
         print(evaluate.final_checks(spec, runner.read_csv(spec.input_path)) or "OK")
