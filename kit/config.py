@@ -17,6 +17,7 @@ class Spec:
     # columns scored in eval
     eval_columns: list = field(default_factory=lambda: ["status"])
     max_retries_validation: int = 2
+    max_field_chars: int = 2000          # each input field is truncated to this before reaching the model
 
 MODEL = os.environ.get("ORCH_MODEL", "claude-sonnet-5-5")
 FALLBACK_MODEL = os.environ.get("ORCH_FALLBACK_MODEL", "claude-haiku-5-5")

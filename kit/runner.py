@@ -2,9 +2,27 @@
 import csv, json, os
 from . import agent, guards, config
 
-def read_csv(path):
-    with open(path, newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+def read_csv(path, id_column=None):
+    """utf-8-sig strips the BOM that Excel/Windows adds; column order does not matter."""
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        rows = list(reader)
+        cols = reader.fieldnames or []
+    if id_column and id_column not in cols:
+        raise ValueError(f"input file {path} has no '{id_column}' column; columns found: {cols}")
+    return rows
+
+def prepare_rows(spec, rows):
+    """Drop blank/duplicate ids (keep first). Returns (clean_rows, issues) - never silent."""
+    seen, clean, issues = set(), [], []
+    for i, r in enumerate(rows, start=2):   # line 1 is the header
+        rid = (r.get(spec.id_column) or "").strip()
+        if not rid:
+            issues.append(f"line {i}: blank id, row skipped"); continue
+        if rid in seen:
+            issues.append(f"line {i}: duplicate id {rid!r}, later copy skipped"); continue
+        seen.add(rid); r[spec.id_column] = rid; clean.append(r)
+    return clean, issues
 
 def load_checkpoint():
     done = {}
@@ -27,14 +45,15 @@ def safe_fallback(spec, row, reason):
     return out
 
 def process_row(llm, spec, task_rules, row, context_fn=None):
-    flags = guards.injection_flags(" ".join(str(v) for v in row.values()))
+    flags = guards.injection_flags(" ".join(str(v) for v in row.values() if v is not None))  # raw text, before truncation
     forced = guards.run_pre(row, flags)
     if forced is not None:
         return forced
     ctx = context_fn(row) if context_fn else ""
+    model_row = {k: guards.clean_value(v, spec.max_field_chars) for k, v in row.items() if k is not None}
     feedback = ""
     for attempt in range(spec.max_retries_validation + 1):
-        out = agent.run_agent(llm, spec, task_rules, row, flags, ctx, extra_feedback=feedback)
+        out = agent.run_agent(llm, spec, task_rules, model_row, flags, ctx, extra_feedback=feedback)
         out[spec.id_column] = row[spec.id_column]
         out = guards.run_post(row, out, flags)
         errs = guards.validate_output(spec, out, row)
@@ -45,6 +64,7 @@ def process_row(llm, spec, task_rules, row, context_fn=None):
 
 def run_all(llm, spec, task_rules, rows, context_fn=None, resume=True):
     os.makedirs(os.path.dirname(spec.output_path) or ".", exist_ok=True)
+    rows, _ = prepare_rows(spec, rows)
     done = load_checkpoint() if resume else {}
     results, failed = [], []
     with open(config.CHECKPOINT, "a", encoding="utf-8") as ck:

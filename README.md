@@ -16,3 +16,8 @@ Pipeline per row: injection flags -> pre-gates -> single agent (tool calling, `s
 6. Re-runs resume from `.checkpoint.jsonl` (delete it after changing prompts/rules). LLM responses are cached in `.cache/`.
 7. `python tools_check_log.py` regularly to verify ~/hackerrank_orchestrate/log.txt.
 Print `Usage.report()` numbers into evaluation/usage_report.md. Never commit keys.
+
+## Trust check (run this before you believe the kit)
+    python main.py stress        # free: hostile data + a misbehaving mock model, plain PASS/FAIL per trap
+    python main.py stress-real   # ~12 real calls on the cheapest model (ORCH_STRESS_MODEL, default gpt-6-luna), uses stress/my_cases.csv
+Add your own nasty rows to `stress/my_cases.csv` (id,text,expect_status). Re-run `stress` after every change to gates/prompts.

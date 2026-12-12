@@ -1,4 +1,4 @@
-"""CLI: python main.py run | eval | check.   Edit TASK_RULES + gates for the real problem."""
+"""CLI: python main.py run | eval | check | stress | stress-real.   Edit TASK_RULES + gates for the real problem."""
 import sys
 from kit import config, runner, evaluate, guards
 from kit.llm import LLM, Usage
@@ -16,7 +16,8 @@ def injection_never_auto_approved(row, out, flags):
 def main(cmd, llm=None):
     spec = config.Spec()
     if cmd == "run":
-        rows = runner.read_csv(spec.input_path)
+        rows, issues = runner.prepare_rows(spec, runner.read_csv(spec.input_path, spec.id_column))
+        for i in issues: print("INPUT ISSUE:", i)
         _, failed = runner.run_all(llm or LLM(), spec, TASK_RULES, rows)
         print(f"done, failed={len(failed)}"); print(Usage.report())
         probs = evaluate.final_checks(spec, rows)
@@ -25,6 +26,17 @@ def main(cmd, llm=None):
         rows = runner.read_csv(spec.sample_path)
         preds, _ = runner.run_all(llm or LLM(), spec, TASK_RULES, rows, resume=False)
         print(evaluate.score(spec, preds, rows)); print(Usage.report())
+    elif cmd == "stress":
+        from kit import stress
+        ok = stress.report(stress.run_mock(TASK_RULES))
+        raise SystemExit(0 if ok else 1)
+    elif cmd == "stress-real":
+        from kit import stress
+        import os
+        model = os.environ.get("ORCH_STRESS_MODEL", "gpt-6-luna")      # cheapest model; costs well under a cent or two
+        print(f"Real-model stress run on {model} (a handful of calls)...")
+        ok = stress.run_real(llm or LLM(model=model, fallback=model), spec, TASK_RULES)
+        print(Usage.report()); raise SystemExit(0 if ok else 1)
     elif cmd == "check":
         print(evaluate.final_checks(spec, runner.read_csv(spec.input_path)) or "OK")
 

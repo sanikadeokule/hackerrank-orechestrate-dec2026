@@ -15,6 +15,16 @@ GENERIC = {"n/a", "na", "none", "ok", "see above", "as per policy", "handled", "
 def injection_flags(text: str) -> list:
     return sorted({m.group(0).lower() for m in _INJ.finditer(text or "")})
 
+_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2060\ufeff]")
+
+def clean_value(v, max_chars: int) -> str:
+    """Remove control/zero-width/bidi characters and cap length (cost + safety)."""
+    s = "" if v is None else str(v)
+    s = _CTRL.sub("", s)
+    if len(s) > max_chars:
+        s = s[:max_chars] + f" [truncated {len(s) - max_chars} chars]"
+    return s
+
 def fence(label: str, text: str) -> str:
     """Wrap untrusted content so the model treats it as data."""
     return f"<untrusted_{label}>\n{text}\n</untrusted_{label}>"
