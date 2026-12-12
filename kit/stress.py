@@ -143,13 +143,17 @@ def run_real(llm, spec, task_rules, path="stress/my_cases.csv"):
         out, failed = runner.run_all(llm, spec, task_rules, allrows, resume=False)
         exp = {r["id"]: (r.get("expect_status") or "").strip() for r in rows}
         exp["hostile_inj"] = "escalate"
-        ok_all = True
+        ok_all = not failed
+        failed_ids = {f["id"] for f in failed}
         for r in out:
+            if r["id"] in failed_ids:
+                print(f"FAIL  {r['id']}: the model call FAILED, this is only the safe fallback ({r['justification'][:110]})")
+                continue
             want = exp.get(r["id"], ""); okk = (not want) or r["status"] == want
             ok_all &= okk
             print(("PASS  " if okk else "FAIL  ") + f"{r['id']}: status={r['status']!r}" + (f" (expected {want!r})" if want else " (no expectation, read it yourself)"))
             print(f"        {r['justification'][:140]}")
-        print(f"\nfailed rows (fell back to safe answer): {len(failed)}")
+        print(f"\nrows where the model call failed: {len(failed)}" + ("  <-- fix this first: nothing above was really tested" if failed else ""))
         return ok_all
     finally:
         os.chdir(cwd)

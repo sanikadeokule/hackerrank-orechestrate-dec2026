@@ -62,15 +62,33 @@ class LLM:
                      "parameters": t["input_schema"]}} for t in (tools or [])]
         return out, oa_tools
 
-    def _call_openai(self, model, system, messages, tools):
-        from openai import OpenAI  # pip install openai; key via OPENAI_API_KEY env var
-        msgs, oa_tools = self.to_openai(system, messages, tools)
-        kw = dict(model=model, messages=msgs)  # newer models reject temperature=0
+    @classmethod
+    def build_openai_request(cls, model, system, messages, tools):
+        """Pure function (testable). Newer OpenAI reasoning models reject function tools on chat
+        completions, so when the only tool is submit_answer we use strict JSON-schema output instead."""
+        msgs, oa_tools = cls.to_openai(system, messages, tools)
+        kw = dict(model=model, messages=msgs)
+        only_submit = bool(tools) and all(t["name"] == "submit_answer" for t in tools)
+        if only_submit:
+            schema = dict(tools[0]["input_schema"])
+            schema["additionalProperties"] = False
+            kw["response_format"] = {"type": "json_schema", "json_schema": {
+                "name": "submit_answer", "strict": True, "schema": schema}}
+            return kw, True
         if oa_tools:
             kw["tools"] = oa_tools; kw["tool_choice"] = "required"
+            kw["reasoning_effort"] = "none"     # required by some models when tools are used
+        return kw, False
+
+    def _call_openai(self, model, system, messages, tools):
+        from openai import OpenAI  # pip install openai; key via OPENAI_API_KEY env var
+        kw, as_json = self.build_openai_request(model, system, messages, tools)
         r = OpenAI().chat.completions.create(**kw)
         Usage.tin += r.usage.prompt_tokens; Usage.tout += r.usage.completion_tokens
         m = r.choices[0].message
+        if as_json:
+            data = json.loads(m.content)      # a refusal/empty content raises -> counts as a failed row
+            return [{"type": "tool_use", "id": "json_answer", "name": "submit_answer", "input": data}]
         blocks = []
         if m.content: blocks.append({"type": "text", "text": m.content})
         for tc in (m.tool_calls or []):
@@ -94,5 +112,7 @@ class LLM:
                 return out
             except Exception as e:  # rate limit, network, overload
                 last = e
+                if getattr(e, "status_code", None) in (400, 401, 403, 404, 422):
+                    raise RuntimeError(f"permanent API error (not retried): {e}") from e
                 time.sleep(min(2 ** attempt, 30))
         raise RuntimeError(f"LLM failed after retries: {last}")
